@@ -27,5 +27,5 @@ selectolax==0.3.17
 
 # Headless browser for JS-rendered pages
 playwright==1.58.0
-camoufox[geoip]==0.4.11
+camoufox[geoip]==0.5.9
 browserforge==1.2.1
