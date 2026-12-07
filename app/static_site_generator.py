@@ -285,7 +285,7 @@ def generate_static_site():
                     # Get image URL (prefer local, fallback to Vivino URL)
                     image_url = scraped.get('local_image')
                     if not image_url:
-                        vivino_img = scraped.get('vivino_image_url', '')
+                        vivino_img = scraped.get('vivino_image_url') or ''
                         # Fix protocol-relative URLs
                         if vivino_img.startswith('//'):
                             image_url = 'https:' + vivino_img

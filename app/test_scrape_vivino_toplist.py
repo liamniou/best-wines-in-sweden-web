@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -104,6 +105,39 @@ class ExtractToplistCardsTests(unittest.IsolatedAsyncioTestCase):
                 None,
             ],
         )
+
+
+class GenerateMissingImageTests(unittest.TestCase):
+    def test_generates_toplist_when_unmatched_wine_has_null_image(self):
+        import static_site_generator as generator
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / "data"
+            data.mkdir()
+            for name in ("wines", "matches"):
+                (data / f"{name}.json").write_text("[]")
+            (data / "stats.json").write_text("{}")
+            (data / "toplists.json").write_text(json.dumps([{
+                "id": "missing-image",
+                "name": "Missing image list",
+                "category": "budget",
+                "wines": [],
+                "scraped_wines": [{
+                    "rank": 1,
+                    "winery": "Winery",
+                    "name": "Wine",
+                    "rating": 3.8,
+                    "local_image": None,
+                    "vivino_image_url": None,
+                }],
+            }]))
+            output = root / "site"
+            with patch.object(generator, "DATA_DIR", data), patch.object(generator, "OUTPUT_DIR", output):
+                generator.generate_static_site()
+            html = (output / "toplist" / "missing-image.html").read_text()
+            self.assertIn("No image available", html)
+            self.assertIn("Winery", html)
 
 
 if __name__ == "__main__":
