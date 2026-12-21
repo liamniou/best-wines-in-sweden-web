@@ -5,7 +5,7 @@ fastapi==0.104.1
 uvicorn[standard]==0.24.0
 
 # Template engine (for static site generation)
-jinja2==3.1.2
+jinja2==3.1.6
 
 # For serving static files
 aiofiles==23.2.1
