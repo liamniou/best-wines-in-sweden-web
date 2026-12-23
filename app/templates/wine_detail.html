@@ -42,7 +42,7 @@
                          alt="{{ wine.systembolaget_name }}" 
                          class="wine-bottle-image img-fluid"
                          style="max-height: 280px; max-width: 160px; object-fit: contain;"
-                         onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                         onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none');">
                     <div class="wine-placeholder d-none text-muted">
                         <i class="bi bi-cup" style="font-size: 4rem;"></i>
                         <br><small>No image available</small>

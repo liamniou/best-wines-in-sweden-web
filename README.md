@@ -69,6 +69,13 @@ make generate                  # Generate static HTML site
 make update                    # Full pipeline (non-interactive): scrape → match → generate → restart
 ```
 
+The scraper scrolls each wine card into view before extracting its image, and
+accepts only Vivino thumbnail URLs (not rating stars or country flags).
+Downloads are checked for raster image signatures before saving. After replacing
+an existing bad image with `make fix-image`, run `make generate`. Failed images
+display a "No image available" placeholder, including unmatched wines with null
+image URLs on toplist pages.
+
 ### Server Management
 
 ```bash

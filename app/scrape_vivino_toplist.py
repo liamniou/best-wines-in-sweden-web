@@ -19,7 +19,7 @@ IMAGES_DIR = Path("/app/static_site/images/wines") if Path("/app/static_site").e
 
 
 async def download_image(url: str, save_path: Path) -> bool:
-    """Download an image from URL and save it locally."""
+    """Download a raster image without overwriting files with UI assets or errors."""
     # Handle protocol-relative URLs (starting with //)
     if url.startswith('//'):
         url = 'https:' + url
@@ -27,11 +27,16 @@ async def download_image(url: str, save_path: Path) -> bool:
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(url, follow_redirects=True)
-            if response.status_code == 200:
-                save_path.parent.mkdir(parents=True, exist_ok=True)
-                save_path.write_bytes(response.content)
-                return True
-    except Exception as e:
+            response.raise_for_status()
+            content = response.content
+            is_raster = content.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'GIF87a', b'GIF89a'))
+            is_webp = content[:4] == b'RIFF' and content[8:12] == b'WEBP'
+            if not (is_raster or is_webp):
+                raise ValueError("Response is not a PNG, JPEG, GIF or WebP image")
+            save_path.parent.mkdir(parents=True, exist_ok=True)
+            save_path.write_bytes(content)
+            return True
+    except (httpx.HTTPError, OSError, ValueError) as e:
         print(f"    Error downloading {url}: {e}")
     return False
 
@@ -48,6 +53,52 @@ def extract_image_id_from_url(url: str) -> Optional[str]:
     if match:
         return match.group(1)
     return None
+
+
+async def extract_toplist_cards(page) -> List[Dict[str, Any]]:
+    """Load each card's lazy image and keep bottle URLs associated with its rank."""
+    from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+
+    cards = page.locator('a[data-testid="vintagePageLink"]')
+    wine_data = []
+    for index in range(await cards.count()):
+        card = cards.nth(index)
+        await card.scroll_into_view_if_needed()
+        try:
+            await card.locator(
+                'img[src*="images.vivino.com/thumbs/"], [style*="images.vivino.com/thumbs/"]'
+            ).first.wait_for(state="attached", timeout=3000)
+        except PlaywrightTimeoutError:
+            print(f"    No bottle image found for card {index + 1}")
+
+        wine = await card.evaluate(r"""
+            link => {
+                const rank = (link.innerText || link.textContent).match(/#(\d+)/);
+                const candidates = [];
+                link.querySelectorAll('img').forEach(img => {
+                    candidates.push(img.currentSrc, img.src);
+                });
+                link.querySelectorAll('[style*="background-image"]').forEach(element => {
+                    const match = element.style.backgroundImage.match(/url\(['"]?([^'")]+)['"]?\)/);
+                    if (match) candidates.push(match[1]);
+                });
+                const image = candidates.find(value => {
+                    if (!value) return false;
+                    const url = new URL(value, location.href);
+                    return url.hostname === 'images.vivino.com' && url.pathname.startsWith('/thumbs/');
+                });
+                return {
+                    rank: rank ? Number(rank[1]) : null,
+                    vivino_url: link.href,
+                    image_url: image ? new URL(image, location.href).href : null
+                };
+            }
+        """)
+        if wine['rank'] is None:
+            print(f"    Skipping unranked wine link: {wine['vivino_url']}")
+            continue
+        wine_data.append(wine)
+    return wine_data
 
 
 async def scrape_toplist_with_images(url: str, toplist_id: str, name: str, category: str = "budget", description: str = ""):
@@ -87,67 +138,8 @@ async def scrape_toplist_with_images(url: str, toplist_id: str, name: str, categ
         print("Waiting for wines to load...")
         await asyncio.sleep(3)
         
-        # Scroll down to load more wines
-        print("Scrolling to load all wines...")
-        for _ in range(3):
-            await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            await asyncio.sleep(1)
-        
-        # Scroll back to top
-        await page.evaluate("window.scrollTo(0, 0)")
-        await asyncio.sleep(1)
-        
-        # Extract wine cards using JavaScript
         print("\nExtracting wine data with images...")
-        wine_data = await page.evaluate("""
-            () => {
-                const wines = [];
-                
-                // Find all wine links on the toplist
-                const wineLinks = document.querySelectorAll('a[data-testid="vintagePageLink"]');
-                
-                wineLinks.forEach((link, index) => {
-                    const wine = { rank: index + 1 };
-                    
-                    // Get wine page URL
-                    wine.vivino_url = link.href;
-                    
-                    // Find the image within or near this element
-                    // Look for wine bottle image
-                    const container = link.closest('[class*="toplistCard"]') || link.parentElement?.parentElement?.parentElement;
-                    
-                    if (container) {
-                        // Find image - Vivino uses specific image classes
-                        const img = container.querySelector('img[src*="images.vivino.com"]') || 
-                                    container.querySelector('img[class*="wineImage"]') ||
-                                    container.querySelector('picture img') ||
-                                    link.querySelector('img');
-                        
-                        if (img && img.src) {
-                            wine.image_url = img.src;
-                        }
-                        
-                        // Also try to find image in background style
-                        const bgElement = container.querySelector('[style*="background-image"]');
-                        if (bgElement && !wine.image_url) {
-                            const style = bgElement.getAttribute('style');
-                            const match = style.match(/url\\(['"]*([^'"\\)]+)['"]*\\)/);
-                            if (match) {
-                                wine.image_url = match[1];
-                            }
-                        }
-                    }
-                    
-                    // Get text content for name, winery, etc.
-                    const textContent = link.innerText || link.textContent;
-                    wine.text_content = textContent;
-                    
-                    wines.push(wine);
-                });
-                
-                return wines;
-            }
-        """)
+        wine_data = await extract_toplist_cards(page)
         
         print(f"Found {len(wine_data)} wine cards with potential images")
         
@@ -161,11 +153,13 @@ async def scrape_toplist_with_images(url: str, toplist_id: str, name: str, categ
     parsed_wines = parse_wines_from_text(page_text)
     
     # Merge image URLs with parsed wine data
-    for i, wine in enumerate(parsed_wines):
-        if i < len(wine_data) and wine_data[i].get('image_url'):
-            wine['vivino_image_url'] = wine_data[i]['image_url']
-        if i < len(wine_data) and wine_data[i].get('vivino_url'):
-            wine['vivino_url'] = wine_data[i]['vivino_url']
+    cards_by_rank = {card['rank']: card for card in wine_data}
+    for wine in parsed_wines:
+        card = cards_by_rank.get(wine['rank'], {})
+        if card.get('image_url'):
+            wine['vivino_image_url'] = card['image_url']
+        if card.get('vivino_url'):
+            wine['vivino_url'] = card['vivino_url']
     
     # Download images locally
     print("\nDownloading wine images...")
