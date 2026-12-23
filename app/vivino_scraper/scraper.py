@@ -2,7 +2,7 @@ import asyncio
 import httpx
 import random
 import logging
-from selectolax.parser import HTMLParser
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from typing import Optional, Dict, Any, List
 
 logger = logging.getLogger(__name__)
