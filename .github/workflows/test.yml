@@ -1,0 +1,33 @@
+name: Test
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.web
+          load: true
+          tags: best-wines:test
+          cache-from: type=gha
+
+      # --network none: tests must use the browser baked into the image, not download one.
+      - name: Run tests in the image
+        run: docker run --rm --network none --shm-size 1g best-wines:test python -m unittest discover -v
+
+      - name: Server starts and is healthy
+        run: |
+          docker run -d --name web -p 8000:8000 best-wines:test
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8000/health
