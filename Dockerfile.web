@@ -44,23 +44,11 @@ RUN python -c "from browserforge import download_models; download_models()" || t
 # Create non-root user first
 RUN useradd -m -u 1000 wineapp
 
-# Install Camoufox browser to a shared location accessible by all users
-ENV CAMOUFOX_HOME=/opt/camoufox
-RUN mkdir -p /opt/camoufox && chmod 755 /opt/camoufox
-
-# Download Camoufox as root, then make it accessible
-RUN python -m camoufox fetch --browserforge || echo "Camoufox fetch via CLI failed, trying Python..."
-RUN python -c "from camoufox.pkgman import CamoufoxFetcher; f = CamoufoxFetcher(); f.install()" || true
-
-# Copy root's camoufox cache to shared location and wineapp's home
-RUN cp -r /root/.cache/camoufox /opt/camoufox/cache 2>/dev/null || true && \
-    mkdir -p /home/wineapp/.cache && \
-    cp -r /root/.cache/camoufox /home/wineapp/.cache/ 2>/dev/null || true && \
-    chown -R wineapp:wineapp /home/wineapp/.cache && \
-    chmod -R 755 /opt/camoufox
-
-# Verify Camoufox installation
-RUN python -c "import camoufox; print('Camoufox installed successfully')" || true
+# Install the Camoufox browser, then move it to the cache of the user that runs it.
+# The token only lifts GitHub's anonymous API rate limit; builds work without it.
+RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN python -m camoufox fetch && \
+    mv /root/.cache /home/wineapp/.cache && \
+    chown -R wineapp:wineapp /home/wineapp/.cache
 
 # Copy application code
 COPY app/ .
