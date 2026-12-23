@@ -18,6 +18,8 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
           file: Dockerfile.web
           load: true
           tags: best-wines:test
