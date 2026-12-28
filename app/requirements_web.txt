@@ -1,7 +1,7 @@
 # Web Application Requirements for Best Wines Sweden (Static Version)
 
 # Core web framework
-fastapi==0.168.3
+fastapi==0.168.5
 uvicorn[standard]==0.58.0
 
 # Template engine (for static site generation)
