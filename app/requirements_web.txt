@@ -11,7 +11,7 @@ jinja2==3.1.6
 aiofiles==23.2.1
 
 # Data processing
-python-multipart==0.0.34
+python-multipart==0.0.37
 
 # Pydantic for data validation
 pydantic==2.14.4
